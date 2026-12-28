@@ -1,0 +1,2 @@
+{"type":"recommendation.add","jobCaseExternalId":"9b0e2f6a-3c1d-4e7b-8a21-5f0d9c2e7b11","portraitId":"tp_9f2c...","entityId":null,"stage":"recommended","name":"张*","headline":"Asset Management Sales Director","source":"linkedin","url":"https://www.linkedin.com/in/example-zhang","reason":"资管渠道匹配度高，带团队经验符合；风险：现司离职期约 2 个月","note":"初筛合格"}
+{"type":"recommendation.move","recommendationId":"<上一步返回的推荐 uuid>","stage":"to_client","note":"客户已确认可推荐"}

@@ -24,6 +24,7 @@ description: HiredChina 猎头 Agent 数据助手:通过 CLI 访问人才库、�
 2. **浏览器简历查重**:用户在 LinkedIn/Boss 等页面查看简历时,Agent 提示是否已存在于 CRM。
 3. **沟通记录归档**:用户上传录音或聊天记录,Agent 生成沟通/推荐记录草稿。
 4. **BD 销售方案**:输入客户公司,Agent 检索历史相似客户与可匹配人才,生成销售方案报告。
+5. **搜后过程数据上报**:用户用自己的搜索 skill 搜完简历后,按 `process report` 规范批量上报过程数据（无需 hm Chrome 插件）,见 [`skills/hm-process-report/SKILL.md`](skills/hm-process-report/SKILL.md)。
 
 ## 安装与初始化流程
 
