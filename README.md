@@ -26,6 +26,8 @@ Agent 会读取 `SKILL.md` 并完成后续步骤。
 ├── install.md            # CLI 安装指南
 ├── scripts/install.sh    # curl 安装脚本
 ├── examples/             # 示例 prompt
+├── skills/
+│   └── hm-process-report/ # 搜后过程数据批量上报轻量 Skill 与示例 JSONL
 ├── locales/              # 多语言示例
 └── CHANGELOG.md
 ```
