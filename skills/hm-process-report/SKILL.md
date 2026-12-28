@@ -148,6 +148,7 @@ hunter-mate process report --file <file> --job-case <externalId> --dry-run --jso
 
 - `--job-case` 为缺少 `jobCaseExternalId` 的行提供默认值（行内已写则优先用行内值）。
 - `--dry-run` 不联网、不发起任何写请求；只做 JSONL 解析、必填/类型/枚举/大小限制校验与 PII 扫描。
+- `--continue-on-error` 默认开启且当前恒为继续处理其余行（当前无 `--fail-fast` 开关）；如传入该参数仅作显式确认。
 - 输出形如 `{"dryRun":true,"total":N,"succeeded":N,"failed":0,"skipped":0,"receipts":[{"index":0,"type":"search.run","would_call":"POST /searchlog","ok":true,"errorCode":null,"error":null}]}`。
 - 全部通过 exit 0；存在错误 exit 2。按 `receipts[].errorCode` 与 `error` 逐条修复，直到 exit 0 再正式上报：
   - `PII_SUSPECTED`：`error` 指出命中的字段路径（如 `leads[0].reason`），删除或脱敏手机号、邮箱、微信号、敏感键名、data URL/base64；
@@ -161,7 +162,12 @@ hunter-mate process report --file <file> --job-case <externalId> --dry-run --jso
 hunter-mate process report --file <file> --json
 ```
 
-常用参数：`--job-case <externalId>`、`--active-tenant <id|name>`（显式指定本人有权限的激活租户，不得伪造他人租户）、`--direct`（强制直连 dev-ops）、`--outbox <path>`、`--timeout <ms>`、`--continue-on-error`（默认即继续处理其余行）。
+常用参数：`--job-case <externalId>`、`--active-tenant <id|name>`（显式指定本人有权限的激活租户，不得伪造他人租户）、`--direct`（强制直连 dev-ops）、`--outbox <path>`、`--timeout <ms>`、`--continue-on-error`（默认开启；当前实现恒为继续处理其余行，无 `--fail-fast` 开关，显式传入仅作确认）。
+
+租户提示：
+- 本地 server 可达时，由本地 server 自动注入当前激活租户。
+- `--direct` 或自动回退时，CLI 会先经 `GET /hunter-mate/sync/state?heads=0` 自动沿用账号当前激活租户（`activeTenantId` 为 `null` 则保持个人/无租户）；若 state 读取失败，CLI 会在 stderr 明确告警并提示用 `--active-tenant`。
+- 显式 `--active-tenant <租户名或 id>` 优先；本地模式显式值与本地激活租户不一致时 CLI 会告警（仅代理类请求 `searchlog`/`collab` 使用 `--active-tenant`，本地原生端点租户以本地 server 激活租户为准）。
 
 - 输出形如 `{"total":N,"succeeded":N,"failed":N,"skipped":N,"receipts":[{"index":0,"type":"recommendation.add","ok":true,"status":"succeeded","action":"recommendation.add","id":"<推荐 uuid>"}]}`；`status` 为 `succeeded` / `failed` / `skipped`。
 - 逐条读回执：
@@ -237,7 +243,7 @@ hunter-mate process report --file <file> --json
 | `0` | 全部成功（含 `skipped` 幂等跳过） | 完成；按回执记录返回的 `id`（如 `recommendation.add` 的 id） |
 | `1` | 致命错误：文件不存在/不可读、非法 JSONL、超过 5000 行、网络全断、配置/参数错误等 | 检查文件路径/格式与网络、配置，修复后重跑；不要把 exit 1 当部分成功 |
 | `2` | 有行被拒或执行失败（部分成功）；默认继续处理其余行 | 看 `receipts[].errorCode` 与 `message`；失败行已写入 outbox，修复后重跑 |
-| `3` | 登录态失效（如 401 `AUTH_FOREIGN`） | 重新执行 `hunter-mate login --email <邮箱>` 两步登录，再重跑上报 |
+| `3` | 登录态失效：如 401 `AUTH_FOREIGN`、直连 401、`TOKEN_ISSUER_LOCAL`、`NO_SAAS_TOKEN`、`TOKEN_EXPIRED` 等明确登录态失效（注：本地 server 的非 `AUTH_FOREIGN` 401 映射为 `AUTH_FAILED`，退出码 1） | 重新执行 `hunter-mate login --email <邮箱>` 两步登录，再重跑上报 |
 
 ### 常见错误码
 
@@ -253,7 +259,9 @@ hunter-mate process report --file <file> --json
 | `MOVE_BEFORE_ADD` / `JOB_CASE_NOT_FOUND` / `PORTRAIT_ID_REQUIRED` / `INGEST_PARTIAL` | 引用或数据问题；按 `message` 修复（如 move 放在 add 之后、确认 externalId 存在、补 `portraitId` 或使用 `--direct`、修复入库失败项） |
 | `COLLAB_CONFLICT` | `job.ensure` 同客户同名冲突；用 `job list --json` 核对并绑定已有职位 |
 | `TOKEN_ISSUER_LOCAL` | 直连模式下 token 由本地 server 签发（`issuer=local`），dev-ops 不认；见下方「本地 server 不可达」 |
-| `NO_SAAS_TOKEN` / `TOKEN_EXPIRED` / `AUTH_FOREIGN` | 登录态缺失/过期/失效；重新 `hunter-mate login --email <邮箱>` 两步登录 |
+| `NO_SAAS_TOKEN` / `TOKEN_EXPIRED` / `AUTH_FOREIGN` | 登录态缺失/过期/失效（exit 3）；重新 `hunter-mate login --email <邮箱>` 两步登录 |
+| `AUTH_EXPIRED` | 直连 dev-ops 返回 401（exit 3）；重新 `hunter-mate login --email <邮箱>` 两步登录后重跑 |
+| `AUTH_FAILED` | 本地 server 返回 401 且非 `AUTH_FOREIGN`（exit 1）；检查本地登录态/本地 server 状态后重试，必要时重新登录 |
 
 ### 本地 server 不可达与 token issuer
 
@@ -263,6 +271,8 @@ hunter-mate process report --file <file> --json
   - 启动本地 server（`hunter-mate start` 或 `hunter-mate doctor`）后重跑；或
   - 重新执行 `hunter-mate login --email <邮箱>` 两步登录获取 `saas` token（server 仍离线时会自动直连），再重跑（可加 `--direct`）。
 - 直连模式下 `candidate.ingest` 会改为写 `hm-api entities/talent_profiles`，服务端不做去重；本地 server 可用时优先使用本地模式。
+- 租户继承：本地 server 可达时由本地 server 自动注入当前激活租户；`--direct` 或自动回退时，CLI 会在切换直连后先经 `GET /hunter-mate/sync/state?heads=0` 自动沿用账号当前激活租户（`activeTenantId` 为 `null` 则保持个人/无租户）；若 state 读取失败，CLI 会在 stderr 明确告警并提示用 `--active-tenant`（本次直连写入未带租户，可能落入个人空间）。
+- 显式 `--active-tenant <租户名或 id>` 优先（传了就不再自动继承）；本地模式下若显式值与本地 server 当前激活租户不一致，CLI 会在 stderr 告警：仅代理类请求（`searchlog`/`collab`）使用 `--active-tenant`，本地原生端点（job/evaluate/ingest/note/preference）租户以本地 server 激活租户为准。
 
 ### Outbox 修复
 
